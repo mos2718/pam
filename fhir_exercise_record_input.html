@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FHIR 運動紀錄輸入</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f2937;background:#f4f7fb}
+body{margin:0;padding:24px}.wrap{max-width:980px;margin:auto}
+h1{font-size:1.65rem;margin:0 0 8px}.sub{color:#64748b;margin:0 0 22px}
+.panel{background:white;border:1px solid #dbe3ee;border-radius:14px;padding:20px;margin:16px 0;box-shadow:0 2px 8px #0f172a0a}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+label{display:block;font-weight:600;font-size:.92rem;margin-bottom:6px}
+input,select,button{font:inherit}
+input,select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+button{border:0;border-radius:8px;padding:11px 16px;cursor:pointer;font-weight:650}
+.primary{background:#1769aa;color:white}.secondary{background:#e8eef6;color:#243449}.danger{background:#fee2e2;color:#991b1b}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+table{width:100%;border-collapse:collapse;margin-top:12px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #e5eaf1;font-size:.92rem}
+th{color:#475569;background:#f8fafc}
+.status{padding:10px 12px;border-radius:8px;background:#f1f5f9;margin-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ok{color:#166534}.bad{color:#b91c1c}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;max-height:320px;overflow:auto;font-size:.82rem}
+.small{font-size:.85rem;color:#64748b}.tag{display:inline-block;background:#e0f2fe;color:#075985;padding:4px 9px;border-radius:20px;font-size:.8rem}
+@media(max-width:640px){body{padding:14px}.grid{grid-template-columns:1fr}.panel{padding:15px}table{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>運動紀錄輸入</h1>
+  <p class="sub">FHIR R4 · Athlete Performance Monitoring Micro-IG</p>
+
+  <section class="panel">
+    <div class="grid">
+      <div><label for="server">FHIR Server URL</label><input id="server" value="https://hapi.fhir.org/baseR4/"></div>
+      <div><label for="patient">Patient ID</label><input id="patient" value="893255"></div>
+      <div><label for="measureTime">測量時間</label><input id="measureTime" type="datetime-local"></div>
+      <div><label>資料格式</label><div style="padding:10px 0"><span class="tag">Observation</span> <span class="tag">Quantity</span> <span class="tag">Time Series</span></div></div>
+    </div>
+    <p class="small">每筆紀錄使用同一測量時間；若各項數值的實際測量時間不同，可分次輸入上傳。</p>
+  </section>
+
+  <section class="panel">
+    <h2 style="font-size:1.15rem;margin-top:0">新增運動監測項目</h2>
+    <div class="grid">
+      <div><label for="metric">監測項目（diff.csv）</label><select id="metric"></select></div>
+      <div><label for="value">量測數值</label><input id="value" type="text" inputmode="decimal" placeholder="例如：22.5"></div>
+    </div>
+    <div class="actions"><button class="primary" id="add">加入紀錄</button></div>
+    <div id="inputStatus" class="small" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <h2 style="font-size:1.15rem;margin-top:0">待上傳紀錄</h2>
+    <div id="empty" class="small">尚未加入紀錄。</div>
+    <table id="recordsTable" hidden>
+      <thead><tr><th>項目</th><th>代碼</th><th>數值</th><th>單位</th><th>操作</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table>
+    <div class="actions">
+      <button class="primary" id="upload">上傳 FHIR Server</button>
+      <button class="secondary" id="clear">清空紀錄</button>
+    </div>
+    <div id="uploadStatus" class="status" aria-live="polite">等待上傳。</div>
+  </section>
+
+  <section class="panel">
+    <h2 style="font-size:1.15rem;margin-top:0">FHIR Observation JSON 預覽</h2>
+    <pre id="preview">加入紀錄後顯示 JSON。</pre>
+  </section>
+  <p class="small">注意：此示範網頁會由使用者瀏覽器直接呼叫 FHIR Server。若伺服器未允許跨來源 CORS，瀏覽器可能阻擋請求；正式環境建議透過受控後端 Gateway 上傳，並加入身分驗證及授權。</p>
+</div>
+<script>
+const DIFF = [
+  {code:"PA-SPEED", display:"Instantaneous speed", label:"即時速度", unit:"km/h", ucum:"km/h"},
+  {code:"PA-HEART-RATE", display:"Heart rate", label:"心率", unit:"/min", ucum:"/min"},
+  {code:"PA-DISTANCE", display:"Total running distance", label:"跑動距離", unit:"m", ucum:"m"},
+  {code:"PA-DISTANCE-PER-MINUTE", display:"Distance per minute", label:"每分鐘距離", unit:"m/min", ucum:"m/min"},
+  {code:"PA-HIGH-SPEED-DISTANCE", display:"High-speed running distance", label:"高速跑距離", unit:"m", ucum:"m"},
+  {code:"PA-ACCELERATION-COUNT", display:"Acceleration count", label:"加速次數", unit:"count", ucum:"{count}"},
+  {code:"PA-DECELERATION-COUNT", display:"Deceleration count", label:"減速次數", unit:"count", ucum:"{count}"}
+];
+const $ = id => document.getElementById(id);
+let items = [];
+function localDateTimeValue(){
+  const d=new Date(), pad=n=>String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+$("measureTime").value=localDateTimeValue();
+DIFF.forEach((d,i)=>{const o=document.createElement("option");o.value=i;o.textContent=`${d.label} (${d.unit})`; $("metric").appendChild(o);});
+
+function makeObservation(item){
+  const d=DIFF.find(x=>x.code===item.code);
+  const time=new Date($("measureTime").value);
+  const offset=-time.getTimezoneOffset(), sign=offset>=0?"+":"-", pad=n=>String(n).padStart(2,"0");
+  const iso=$("measureTime").value ? `${$("measureTime").value}:00${sign}${pad(Math.floor(Math.abs(offset)/60))}:${pad(Math.abs(offset)%60)}` : new Date().toISOString();
+  return {
+    resourceType:"Observation",
+    status:"final",
+    category:[
+      {coding:[{system:"http://terminology.hl7.org/CodeSystem/observation-category",code:"activity"}]},
+      {coding:[{system:"http://hl7.org/fhir/us/physical-activity/CodeSystem/pa-temporary-codes",code:"PhysicalActivity"}]}
+    ],
+    code:{coding:[{system:"http://misac.org.code",code:d.code,display:d.display}]},
+    subject:{reference:`Patient/${$("patient").value.trim()}`},
+    effectiveDateTime:iso,
+    valueQuantity:{value:Number(item.value),unit:d.unit,system:"http://unitsofmeasure.org",code:d.ucum}
+  };
+}
+function render(){
+  $("records").innerHTML="";
+  $("empty").hidden=items.length>0;
+  $("recordsTable").hidden=items.length===0;
+  items.forEach((item,i)=>{
+    const d=DIFF.find(x=>x.code===item.code), tr=document.createElement("tr");
+    [d.label,d.code,item.value,d.unit].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td);});
+    const td=document.createElement("td"), b=document.createElement("button");b.className="danger";b.textContent="刪除";b.onclick=()=>{items.splice(i,1);render();};td.appendChild(b);tr.appendChild(td);
+    $("records").appendChild(tr);
+  });
+  $("preview").textContent=items.length?JSON.stringify(items.map(makeObservation),null,2):"加入紀錄後顯示 JSON。";
+}
+$("add").onclick=()=>{
+  const d=DIFF[Number($("metric").value)], raw=$("value").value.trim();
+  if(!raw || !Number.isFinite(Number(raw))){$("inputStatus").textContent="請輸入有效的數值。";return;}
+  if(Number(raw)<0){$("inputStatus").textContent="量測數值不可為負數。";return;}
+  if(!$("measureTime").value){$("inputStatus").textContent="請設定測量時間。";return;}
+  items.push({code:d.code,value:raw});
+  $("value").value="";$("inputStatus").textContent=`已加入：${d.label}`;render();
+};
+$("clear").onclick=()=>{items=[];render();$("uploadStatus").textContent="已清空待上傳紀錄。";};
+$("upload").onclick=async()=>{
+  const base=$("server").value.trim().replace(/\/+$/,"")+"/";
+  const patient=$("patient").value.trim();
+  if(!/^https?:\/\//i.test(base)){ $("uploadStatus").textContent="FHIR Server URL 格式錯誤。";return; }
+  if(!patient){$("uploadStatus").textContent="請輸入 Patient ID。";return;}
+  if(!items.length){$("uploadStatus").textContent="沒有待上傳紀錄。";return;}
+  $("upload").disabled=true;
+  const results=[];
+  for(let i=0;i<items.length;i++){
+    const obs=makeObservation(items[i]);
+    if(obs.subject.reference!==`Patient/${patient}`){results.push("病人 ID 不一致，停止上傳。");break;}
+    try{
+      const response=await fetch(base+"Observation",{method:"POST",headers:{"Content-Type":"application/fhir+json","Accept":"application/fhir+json"},body:JSON.stringify(obs)});
+      const body=await response.text();
+      if(response.ok){
+        let id="";try{id=JSON.parse(body).id||"";}catch(e){}
+        results.push(`第 ${i+1} 筆：成功（HTTP ${response.status}）${id?`，Observation/${id}`:""}`);
+      }else{
+        results.push(`第 ${i+1} 筆：失敗（HTTP ${response.status}）\n${body.slice(0,1200)}`);
+      }
+    }catch(err){
+      results.push(`第 ${i+1} 筆：連線或 CORS 錯誤：${err.message}`);
+      break;
+    }
+  }
+  $("uploadStatus").textContent=results.join("\n\n");
+  $("upload").disabled=false;
+};
+render();
+</script>
+</body>
+</html>
