@@ -1,0 +1,6 @@
+code,code_display,value_unit,value_code
+PA-SPEED,Instantaneous speed,km/h,km/h
+PA-HEART-RATE,Heart rate,/min,/min
+PA-DISTANCE,Total running distance,m,m
+PA-DISTANCE-PER-MINUTE,Distance per minute,m/min,m/min
+PA-HIGH-SPEED-DISTANCE,High-speed running distance,m,m
