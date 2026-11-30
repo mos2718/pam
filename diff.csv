@@ -1,0 +1,4 @@
+code,code_display,value_unit,value_code
+GRIP-STRENGTH-L,Left hand grip strength,kg,kg
+GRIP-STRENGTH-R,Right hand grip strength,kg,kg
+PA-DURATION,Exercise duration,minutes,min

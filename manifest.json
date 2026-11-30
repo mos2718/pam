@@ -1,0 +1,32 @@
+{
+  "id": "physical-activity-measures",
+  "name": "Physical Activity Measures Micro-IG",
+  "title": "身體活動與運動量測 Micro-IG",
+  "version": "0.1.0",
+  "status": "draft",
+  "fhirVersion": [
+    "4.0.1"
+  ],
+  "fhirResource": [
+    "Observation"
+  ],
+  "publisher": {
+    "name": "MISAC / Example Publisher",
+    "url": "https://example.org"
+  },
+  "canonical": "https://example.org/fhir/micro-ig/physical-activity",
+  "license": "SEE-LICENSE-IN-LICENSE-FILE",
+  "artifacts": {
+    "template": "spec/template.json",
+    "fieldDefinitions": "spec/fields.csv",
+    "dataDefinitions": "data/diff.csv",
+    "examples": "examples/",
+    "validation": "validation/"
+  },
+  "dependencies": [],
+  "source": "https://hackmd.io/LYeLv_lVQu-7YxXZEzxTtg?view",
+  "notes": [
+    "Example package; replace example.org and publisher details before publication.",
+    "The example CodeSystem canonical URI in spec/template.json must be replaced with a stable URI controlled by the publisher before production use."
+  ]
+}

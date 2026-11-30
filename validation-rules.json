@@ -1,0 +1,55 @@
+{
+  "id": "physical-activity-measures-validation",
+  "version": "0.1.0",
+  "fhirVersion": "4.0.1",
+  "rules": [
+    {
+      "id": "R001",
+      "level": "error",
+      "test": "resourceType == Observation",
+      "description": "Resource must be Observation."
+    },
+    {
+      "id": "R002",
+      "level": "error",
+      "test": "status == final",
+      "description": "Status must be final for this template."
+    },
+    {
+      "id": "R003",
+      "level": "error",
+      "test": "subject.reference starts with Patient/",
+      "description": "A Patient subject reference is required."
+    },
+    {
+      "id": "R004",
+      "level": "error",
+      "test": "effectiveDateTime is a valid date-time",
+      "description": "Measurement time is required."
+    },
+    {
+      "id": "R005",
+      "level": "error",
+      "test": "code exists in data/diff.csv",
+      "description": "Code must be defined in this package version."
+    },
+    {
+      "id": "R006",
+      "level": "error",
+      "test": "valueQuantity.value is numeric",
+      "description": "A numeric quantity value is required."
+    },
+    {
+      "id": "R007",
+      "level": "error",
+      "test": "valueQuantity.code equals diff.value_code",
+      "description": "UCUM unit code must match the data definition."
+    },
+    {
+      "id": "R008",
+      "level": "warning",
+      "test": "code.coding[0].system is production canonical",
+      "description": "Replace example canonical URI before production."
+    }
+  ]
+}

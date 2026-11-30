@@ -1,0 +1,32 @@
+{
+  "version": "0.1.0",
+  "cases": [
+    {
+      "id": "TC001",
+      "file": "../examples/grip-strength-left.json",
+      "expected": "pass"
+    },
+    {
+      "id": "TC002",
+      "file": "../examples/grip-strength-right.json",
+      "expected": "pass"
+    },
+    {
+      "id": "TC003",
+      "file": "../examples/exercise-duration.json",
+      "expected": "pass"
+    },
+    {
+      "id": "TC004",
+      "description": "Unknown code should fail",
+      "mutation": "replace code with UNKNOWN-CODE",
+      "expected": "fail"
+    },
+    {
+      "id": "TC005",
+      "description": "Mismatched UCUM unit should fail",
+      "mutation": "change PA-DURATION valueQuantity.code from min to kg",
+      "expected": "fail"
+    }
+  ]
+}

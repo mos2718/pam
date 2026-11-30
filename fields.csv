@@ -1,0 +1,13 @@
+path,source,required,description,example
+resourceType,fixed,yes,FHIR resource type,Observation
+status,fixed,yes,Observation status,final
+category,fixed,yes,Activity category coding,activity
+code.coding[0].system,fixed,yes,Micro-IG CodeSystem canonical,https://example.org/fhir/CodeSystem/physical-activity-measure
+code.coding[0].code,diff,yes,Measurement code,PA-DURATION
+code.coding[0].display,diff,yes,Human readable measurement name,Exercise duration
+subject.reference,input,yes,Patient reference,Patient/example
+effectiveDateTime,input,yes,Measurement time,2026-11-30T09:00:00+08:00
+valueQuantity.value,input,yes,Numeric measurement value,30
+valueQuantity.unit,diff,yes,Human-readable unit,minutes
+valueQuantity.system,fixed,yes,UCUM system,http://unitsofmeasure.org
+valueQuantity.code,diff,yes,UCUM unit code,min
