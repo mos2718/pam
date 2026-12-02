@@ -1,0 +1,208 @@
+
+{
+  "resourceType": "MicroIGDiffDescription",
+  "id": "PAM-DIFF",
+  "name": "Physical Activity Measure - Diff Definition",
+  "title": "PAM Diff CSV Description",
+  "version": "1.0.0",
+  "language": "zh-TW",
+
+  "purpose": "Define the structure, coding policy, unit policy and multilingual documentation rules for measurement items in diff.csv.",
+
+  "diff": {
+    "file": "diff.csv",
+    "url": "https://mos2718.github.io/pam/diff.csv",
+    "format": "csv",
+    "encoding": "UTF-8",
+    "key": "code",
+    "columns": [
+      {
+        "name": "code",
+        "type": "string",
+        "required": true,
+        "description": "Unique identifier of the measurement item.",
+        "rules": {
+          "preferredCodingSystems": [
+            {
+              "name": "LOINC",
+              "system": "http://loinc.org"
+            },
+            {
+              "name": "SNOMED CT",
+              "system": "http://snomed.info/sct"
+            }
+          ],
+          "fallback": {
+            "allowed": true,
+            "type": "localCode",
+            "description": "When no appropriate international code exists, use an English-based local code.",
+            "codeSystem": "https://example.org/fhir/CodeSystem/physical-activity-measure"
+          },
+          "uniqueness": "A code must uniquely identify a measurement item within its coding system."
+        }
+      },
+      {
+        "name": "code_display",
+        "type": "string",
+        "required": true,
+        "description": "Human-readable name of the measurement item.",
+        "rules": {
+          "allowedLanguages": [
+            "en",
+            "zh-TW",
+            "zh-CN",
+            "other"
+          ],
+          "purpose": [
+            "Display in user interfaces",
+            "Display in reports",
+            "Support multilingual applications"
+          ],
+          "defaultLanguage": "en",
+          "note": "Display language should be identified by the application or documentation metadata."
+        }
+      },
+      {
+        "name": "value_code",
+        "type": "string",
+        "required": true,
+        "description": "UCUM code representing the measurement unit.",
+        "rules": {
+          "preferredSystem": "http://unitsofmeasure.org",
+          "preferredMeasurementSystem": "metric",
+          "requirements": [
+            "Use valid UCUM codes.",
+            "Use metric units for data generation.",
+            "Do not use localized display text as a machine-readable unit code."
+          ]
+        }
+      },
+      {
+        "name": "value_unit",
+        "type": "string",
+        "required": true,
+        "description": "Human-readable display of the measurement unit.",
+        "rules": {
+          "allowedLanguages": [
+            "en",
+            "zh-TW",
+            "zh-CN",
+            "other"
+          ],
+          "purpose": [
+            "Display in input forms",
+            "Display in measurement results",
+            "Display in reports"
+          ],
+          "note": "This field is for human-readable display and must not be used for machine unit conversion."
+        }
+      }
+    ]
+  },
+
+  "codingPolicy": {
+    "preferredOrder": [
+      "LOINC",
+      "SNOMED CT",
+      "localCode"
+    ],
+    "internationalCodePolicy": "Use an appropriate existing international code whenever available.",
+    "localCodePolicy": "Use an English-based local code when no appropriate international code exists.",
+    "fhirMapping": {
+      "code": "Observation.code.coding[].code",
+      "codeSystem": "Observation.code.coding[].system",
+      "display": "Observation.code.coding[].display"
+    },
+    "important": "The coding system must be explicitly identifiable. A code value alone must not be assumed to identify its coding system."
+  },
+
+  "unitPolicy": {
+    "system": "http://unitsofmeasure.org",
+    "standard": "UCUM",
+    "dataGeneration": {
+      "preferredSystem": "metric",
+      "description": "Data providers should generate and upload measurement values using metric units."
+    },
+    "dataConsumption": {
+      "description": "Data consumers and servers should consider incoming measurements expressed in imperial units.",
+      "requirements": [
+        "Identify the original unit using UCUM.",
+        "Convert the value to the agreed canonical metric unit when required.",
+        "Update value, unit and code consistently after conversion.",
+        "Avoid converting a value more than once."
+      ]
+    },
+    "displayPolicy": {
+      "unit": "value_unit",
+      "machineCode": "value_code",
+      "description": "Separate human-readable unit display from machine-readable UCUM code."
+    }
+  },
+
+  "documentation": {
+    "enabled": true,
+    "key": "code",
+    "description": "Each measurement item may have its own explanatory document.",
+    "formats": [
+      "md"
+    ],
+    "languages": [
+      "en",
+      "zh-TW",
+      "zh-CN",
+      "other"
+    ],
+    "fileNaming": {
+      "pattern": "{code}.md",
+      "languageDirectory": true,
+      "examples": [
+        "docs/en/PA-DURATION.md",
+        "docs/zh-TW/PA-DURATION.md"
+      ]
+    },
+    "lookup": {
+      "method": "code",
+      "languageFallback": [
+        "requestedLanguage",
+        "defaultLanguage",
+        "en"
+      ]
+    },
+    "documentContent": [
+      "Measurement definition",
+      "Measurement purpose",
+      "Measurement method",
+      "Measurement unit",
+      "Interpretation notes",
+      "References"
+    ]
+  },
+
+  "generationRules": [
+    "Read diff.csv and parse all records.",
+    "Use code as the measurement item identifier.",
+    "Determine the coding system according to the coding policy.",
+    "Use code_display as the human-readable measurement name.",
+    "Use value_code as the machine-readable UCUM unit.",
+    "Use value_unit for human-readable unit display.",
+    "Generate FHIR Coding.system, Coding.code and Coding.display consistently.",
+    "Generate Quantity.system, Quantity.code and Quantity.unit consistently.",
+    "Link the measurement documentation using code and language.",
+    "Validate all required fields before generating FHIR resources."
+  ],
+
+  "validation": {
+    "checks": [
+      "code must not be empty.",
+      "code must be unique within its coding system.",
+      "code_display must not be empty.",
+      "value_code must be a valid UCUM code.",
+      "value_unit must not be empty.",
+      "coding system must be identifiable.",
+      "FHIR Coding.system and Coding.code must match the selected terminology.",
+      "FHIR Quantity.system must be http://unitsofmeasure.org.",
+      "FHIR Quantity.code must match the selected UCUM code.",
+      "Converted measurement values must match their resulting units."
+    ]
+  }
+}
