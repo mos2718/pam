@@ -1,0 +1,195 @@
+
+{
+  "resourceType": "MicroIGDescription",
+  "id": "PAM",
+  "name": "Physical Activity Measure",
+  "title": "Physical Activity Measure Micro-IG",
+  "version": "1.0.0",
+  "fhirVersion": "R4",
+  "targetResource": "Observation",
+
+  "template": {
+    "file": "template.json",
+    "url": "https://github.com/mos2718/pam/blob/main/template.json",
+    "rawUrl": "https://raw.githubusercontent.com/mos2718/pam/main/template.json"
+  },
+
+  "diff": {
+    "file": "diff.csv",
+    "description": "Defines measurement-specific codes and units.",
+    "key": "code",
+    "columns": {
+      "code": "code.coding[0].code",
+      "code_display": "code.coding[0].display",
+      "value_unit": "valueQuantity.unit",
+      "value_code": "valueQuantity.code"
+    }
+  },
+
+  "generation": {
+    "templateEngine": "mustache-like",
+    "placeholderSyntax": "{{source.field}}",
+    "outputFormat": "FHIR JSON",
+    "rules": [
+      "All fields defined in the template are required.",
+      "Fixed fields must retain their specified values.",
+      "Input fields must be replaced using input parameters.",
+      "Diff fields must be replaced using a matching diff.csv record.",
+      "All placeholders must be resolved before generating the final FHIR Resource.",
+      "The generated Resource must be validated before submission."
+    ]
+  },
+
+  "fields": [
+    {
+      "path": "resourceType",
+      "type": "string",
+      "required": true,
+      "source": "fixed",
+      "value": "Observation"
+    },
+    {
+      "path": "status",
+      "type": "code",
+      "required": true,
+      "source": "fixed",
+      "value": "final",
+      "description": "Observation status."
+    },
+    {
+      "path": "category",
+      "type": "CodeableConcept[]",
+      "required": true,
+      "source": "fixed",
+      "value": [
+        {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+              "code": "activity"
+            }
+          ]
+        },
+        {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/us/physical-activity/CodeSystem/pa-temporary-codes",
+              "code": "PhysicalActivity"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "code.coding[0].system",
+      "type": "uri",
+      "required": true,
+      "source": "fixed",
+      "value": "https://example.org/fhir/CodeSystem/physical-activity-measure"
+    },
+    {
+      "path": "code.coding[0].code",
+      "type": "code",
+      "required": true,
+      "source": "diff",
+      "placeholder": "{{diff.code}}",
+      "diffField": "code"
+    },
+    {
+      "path": "code.coding[0].display",
+      "type": "string",
+      "required": true,
+      "source": "diff",
+      "placeholder": "{{diff.code_display}}",
+      "diffField": "code_display"
+    },
+    {
+      "path": "subject.reference",
+      "type": "string",
+      "required": true,
+      "source": "input",
+      "placeholder": "{{input.patient_id}}",
+      "inputField": "patient_id",
+      "valuePattern": "Patient/{patient_id}"
+    },
+    {
+      "path": "effectiveDateTime",
+      "type": "dateTime",
+      "required": true,
+      "source": "input",
+      "placeholder": "{{input.measure_time}}",
+      "inputField": "measure_time"
+    },
+    {
+      "path": "valueQuantity.value",
+      "type": "decimal",
+      "required": true,
+      "source": "input",
+      "placeholder": "{{input.value}}",
+      "inputField": "value"
+    },
+    {
+      "path": "valueQuantity.unit",
+      "type": "string",
+      "required": true,
+      "source": "diff",
+      "placeholder": "{{diff.value_unit}}",
+      "diffField": "value_unit"
+    },
+    {
+      "path": "valueQuantity.system",
+      "type": "uri",
+      "required": true,
+      "source": "fixed",
+      "value": "http://unitsofmeasure.org"
+    },
+    {
+      "path": "valueQuantity.code",
+      "type": "code",
+      "required": true,
+      "source": "diff",
+      "placeholder": "{{diff.value_code}}",
+      "diffField": "value_code"
+    }
+  ],
+
+  "inputs": [
+    {
+      "name": "patient_id",
+      "type": "string",
+      "required": true,
+      "description": "FHIR Patient resource ID."
+    },
+    {
+      "name": "measure_time",
+      "type": "dateTime",
+      "required": true,
+      "description": "Measurement date and time."
+    },
+    {
+      "name": "value",
+      "type": "decimal",
+      "required": true,
+      "description": "Measured physical activity value."
+    }
+  ],
+
+  "validation": {
+    "requiredSources": [
+      "fixed",
+      "input",
+      "diff"
+    ],
+    "checks": [
+      "Every required template field must exist.",
+      "Every placeholder must be resolved.",
+      "Input values must match their declared data types.",
+      "The selected diff record must exist.",
+      "The code and display must match the selected diff record.",
+      "Quantity unit and code must match the selected diff record.",
+      "Quantity system must be UCUM.",
+      "The resulting JSON must be a valid FHIR R4 Observation."
+    ]
+  }
+}
+
