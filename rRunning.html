@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAM 運動紀錄調閱</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#1e293b;background:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;padding:24px}.wrap{max-width:1050px;margin:auto}
+h1{font-size:1.65rem;margin:0 0 6px}.sub{color:#64748b;margin:0 0 22px}
+.panel{background:#fff;border:1px solid #dbe3ee;border-radius:14px;padding:20px;margin:14px 0;box-shadow:0 2px 8px #0f172a0a}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+label{display:block;font-weight:650;margin:0 0 7px}
+input,select{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff}
+input:focus,select:focus{outline:2px solid #93c5fd;border-color:#3b82f6}
+button{border:0;border-radius:9px;padding:11px 18px;font:inherit;font-weight:650;cursor:pointer}
+.primary{background:#1769aa;color:white}.secondary{background:#e8eef5;color:#243447}
+button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.hint{font-size:.88rem;color:#64748b;margin-top:6px}
+#status{padding:12px;border-radius:8px;margin-top:14px;display:none;white-space:pre-wrap}
+.ok{display:block!important;background:#e8f7ee;color:#166534}.err{display:block!important;background:#fff0f0;color:#991b1b}.info{display:block!important;background:#eff6ff;color:#1e40af}
+.meta{font-size:.9rem;color:#475569;line-height:1.7;overflow-wrap:anywhere}
+.table-wrap{overflow:auto;margin-top:14px}
+table{width:100%;border-collapse:collapse;min-width:760px;font-size:.92rem}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+th{background:#f1f5f9;color:#334155;position:sticky;top:0}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.empty{padding:26px;text-align:center;color:#64748b;background:#f8fafc;border-radius:9px}
+.small{font-size:.85rem;color:#64748b}
+@media(max-width:640px){body{padding:14px}.grid{grid-template-columns:1fr}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PAM 運動紀錄調閱</h1>
+  <p class="sub">Physical Activity Measure Micro-IG · FHIR R4 Observation</p>
+
+  <section class="panel">
+    <div class="meta">
+      <b>FHIR Server：</b><span id="serverText"></span><br>
+      <b>Patient ID：</b>893255<br>
+      <b>規格來源：</b>runningDiff.csv（依項目代碼查詢 Observation）
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="grid">
+      <div>
+        <label for="measure">運動紀錄項目</label>
+        <select id="measure" disabled><option>讀取 runningDiff.csv 中…</option></select>
+        <div class="hint" id="codeHint"></div>
+      </div>
+      <div>
+        <label for="patientId">Patient ID</label>
+        <input id="patientId" value="893255">
+        <div class="hint">預設使用 Patient/893255。</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="primary" id="searchBtn" disabled>調閱 FHIR 運動紀錄</button>
+      <button class="secondary" id="clearBtn" type="button">清除結果</button>
+    </div>
+    <div id="status" role="status"></div>
+  </section>
+
+  <section class="panel">
+    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <h2 style="font-size:1.12rem;margin:0">運動紀錄結果</h2>
+      <span class="small" id="count">尚未調閱</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>量測日期時間</th><th>運動紀錄項目</th><th>數值</th><th>單位</th><th>狀態</th><th>Observation ID</th>
+        </tr></thead>
+        <tbody id="results">
+          <tr><td colspan="6"><div class="empty">請選擇運動紀錄項目，再按「調閱 FHIR 運動紀錄」。</div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const SERVER = "https://hapi.fhir.org/baseR4";
+  const DIFF_URL = "https://raw.githubusercontent.com/mos2718/pam/main/runningDiff.csv";
+  const $ = id => document.getElementById(id);
+  let diffRows = [];
+
+  $("serverText").textContent = SERVER + "/";
+
+  function showStatus(message, type) {
+    const el = $("status");
+    el.className = type;
+    el.textContent = message;
+  }
+
+  function parseCSV(text) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cell += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(cell.trim()); cell = ""; }
+      else if (ch === '\n') { row.push(cell.trim()); if (row.some(v => v !== "")) rows.push(row); row = []; cell = ""; }
+      else if (ch !== '\r') cell += ch;
+    }
+    row.push(cell.trim());
+    if (row.some(v => v !== "")) rows.push(row);
+    if (!rows.length) return [];
+    const headers = rows.shift().map(h => h.replace(/^\uFEFF/, ""));
+    return rows.map(values => Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ""])))
+      .filter(r => r.code && r.code_display);
+  }
+
+  function addCell(tr, value, className) {
+    const td = document.createElement("td");
+    td.textContent = value == null || value === "" ? "—" : String(value);
+    if (className) td.className = className;
+    tr.appendChild(td);
+  }
+
+  function displayDate(value) {
+    if (!value) return "—";
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? value : d.toLocaleString();
+  }
+
+  function renderEntries(entries, item) {
+    const tbody = $("results");
+    tbody.replaceChildren();
+    if (!entries.length) {
+      const tr = document.createElement("tr"), td = document.createElement("td");
+      td.colSpan = 6;
+      const empty = document.createElement("div");
+      empty.className = "empty";
+      empty.textContent = "FHIR Server 查無符合此項目的紀錄。";
+      td.appendChild(empty); tr.appendChild(td); tbody.appendChild(tr);
+      $("count").textContent = "0 筆紀錄";
+      return;
+    }
+
+    entries.sort((a,b) => {
+      const da = new Date(a.effectiveDateTime || a.issued || 0).getTime();
+      const db = new Date(b.effectiveDateTime || b.issued || 0).getTime();
+      return db - da;
+    });
+
+    for (const obs of entries) {
+      const tr = document.createElement("tr");
+      const coding = (obs.code && obs.code.coding || []).find(c => c.code === item.code) ||
+                     (obs.code && obs.code.coding || [])[0] || {};
+      const q = obs.valueQuantity || {};
+      addCell(tr, displayDate(obs.effectiveDateTime || obs.issued));
+      addCell(tr, coding.display || item.code_display);
+      addCell(tr, q.value == null ? (obs.valueString || obs.valueInteger || obs.valueDecimal || "—") : q.value, "num");
+      addCell(tr, q.unit || q.code || item.value_unit || "—");
+      addCell(tr, obs.status);
+      addCell(tr, obs.id);
+      tbody.appendChild(tr);
+    }
+    $("count").textContent = entries.length + " 筆紀錄";
+  }
+
+  async function loadDiff() {
+    try {
+      const response = await fetch(DIFF_URL, {cache:"no-store"});
+      if (!response.ok) throw new Error("讀取 runningDiff.csv 失敗，HTTP " + response.status);
+      diffRows = parseCSV(await response.text());
+      if (!diffRows.length) throw new Error("runningDiff.csv 沒有可用的 code / code_display。");
+      const select = $("measure");
+      select.innerHTML = "";
+      diffRows.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.code;
+        opt.textContent = item.code_display + " (" + item.code + ")";
+        select.appendChild(opt);
+      });
+      select.disabled = false;
+      $("searchBtn").disabled = false;
+      updateHint();
+      showStatus("已載入 " + diffRows.length + " 個運動紀錄項目。", "ok");
+    } catch (err) {
+      showStatus(err.message + "\n請檢查網路連線、GitHub 檔案位置或 CORS 設定。", "err");
+    }
+  }
+
+  function updateHint() {
+    const item = diffRows.find(x => x.code === $("measure").value);
+    $("codeHint").textContent = item ? "Code: " + item.code + (item.value_unit ? " · 單位: " + item.value_unit : "") : "";
+  }
+
+  async function searchObservations() {
+    const item = diffRows.find(x => x.code === $("measure").value);
+    const patientId = $("patientId").value.trim();
+    if (!item) return showStatus("請選擇運動紀錄項目。", "err");
+    if (!patientId) return showStatus("Patient ID 不可空白。", "err");
+
+    const btn = $("searchBtn");
+    btn.disabled = true;
+    btn.textContent = "調閱中…";
+    showStatus("正在向 FHIR Server 查詢 Observation…", "info");
+    $("results").innerHTML = '<tr><td colspan="6"><div class="empty">資料查詢中…</div></td></tr>';
+    $("count").textContent = "查詢中";
+
+    try {
+      // Search by patient and code. _count requests a larger page; Bundle pagination is followed below.
+      const params = new URLSearchParams({
+        subject: "Patient/" + patientId,
+        code: item.code,
+        _count: "100"
+      });
+      let url = SERVER + "/Observation?" + params.toString();
+      const all = [];
+      let pages = 0;
+      while (url && pages < 20) {
+        const response = await fetch(url, {
+          headers: { "Accept": "application/fhir+json" }
+        });
+        const text = await response.text();
+        let bundle;
+        try { bundle = JSON.parse(text); } catch { throw new Error("FHIR 回應不是有效 JSON：" + text.slice(0, 500)); }
+        if (!response.ok) {
+          const detail = bundle && bundle.issue ? bundle.issue.map(i => i.diagnostics || i.details?.text || i.code).join("\n") : JSON.stringify(bundle);
+          throw new Error("FHIR Server HTTP " + response.status + "\n" + detail);
+        }
+        if (bundle.resourceType !== "Bundle") throw new Error("FHIR 回應不是 Bundle：" + JSON.stringify(bundle).slice(0, 500));
+        for (const entry of bundle.entry || []) {
+          if (entry.resource && entry.resource.resourceType === "Observation") all.push(entry.resource);
+        }
+        const next = (bundle.link || []).find(l => l.relation === "next");
+        url = next ? next.url : null;
+        pages++;
+      }
+      renderEntries(all, item);
+      showStatus("調閱完成。查詢條件：Patient/" + patientId + "，Observation.code=" + item.code +
+        (url ? "\n注意：已達本頁最多 20 頁的安全上限，可能仍有後續資料。" : ""), "ok");
+    } catch (err) {
+      $("results").innerHTML = '<tr><td colspan="6"><div class="empty">調閱失敗，請查看上方錯誤訊息。</div></td></tr>';
+      $("count").textContent = "調閱失敗";
+      showStatus("調閱失敗：" + err.message +
+        "\n若為 CORS / Failed to fetch，請透過同源後端代理查詢；若為 0 筆，請確認 Patient ID、代碼及該 Server 是否有資料。", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "調閱 FHIR 運動紀錄";
+    }
+  }
+
+  $("measure").addEventListener("change", updateHint);
+  $("searchBtn").addEventListener("click", searchObservations);
+  $("clearBtn").addEventListener("click", () => {
+    $("results").innerHTML = '<tr><td colspan="6"><div class="empty">請選擇運動紀錄項目，再按「調閱 FHIR 運動紀錄」。</div></td></tr>';
+    $("count").textContent = "尚未調閱";
+    $("status").className = "";
+    $("status").textContent = "";
+  });
+
+  loadDiff();
+})();
+</script>
+</body>
+</html>

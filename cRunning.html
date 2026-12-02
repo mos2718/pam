@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PAM 運動紀錄輸入</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#1f2937;background:#f4f7fb}
+*{box-sizing:border-box}body{margin:0;padding:24px}.wrap{max-width:900px;margin:auto}
+h1{font-size:1.65rem;margin:0 0 6px}.sub{color:#64748b;margin:0 0 22px}
+.panel{background:white;border:1px solid #dbe3ee;border-radius:14px;padding:20px;margin:14px 0;box-shadow:0 2px 8px #0f172a0a}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+label{display:block;font-weight:650;margin:0 0 7px}
+input,select{width:100%;padding:11px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff}
+input:focus,select:focus{outline:2px solid #93c5fd;border-color:#3b82f6}
+.hint{font-size:.88rem;color:#64748b;margin-top:6px}
+.unitrow{display:flex;gap:10px;align-items:center}.unit{white-space:nowrap;background:#eef2f7;border-radius:8px;padding:11px 13px;color:#334155}
+button{border:0;border-radius:9px;padding:11px 17px;font:inherit;font-weight:650;cursor:pointer}
+.primary{background:#1769aa;color:white}.secondary{background:#e8eef5;color:#243447}
+button:disabled{opacity:.55;cursor:wait}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+pre{background:#101827;color:#dbeafe;padding:16px;border-radius:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.86rem;max-height:420px}
+#status{padding:12px;border-radius:8px;margin-top:14px;display:none;white-space:pre-wrap}
+.ok{display:block!important;background:#e8f7ee;color:#166534}.err{display:block!important;background:#fff0f0;color:#991b1b}.info{display:block!important;background:#eff6ff;color:#1e40af}
+.meta{font-size:.9rem;color:#475569;line-height:1.7;overflow-wrap:anywhere}
+@media(max-width:640px){body{padding:14px}.grid{grid-template-columns:1fr}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PAM 運動紀錄輸入</h1>
+  <p class="sub">Physical Activity Measure Micro-IG · FHIR R4 Observation</p>
+
+  <section class="panel">
+    <div class="meta">
+      <b>FHIR Server：</b><span id="serverText"></span><br>
+      <b>Patient ID：</b><span id="patientText"></span><br>
+      <b>規格來源：</b>template.json + runningDiff.csv
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="grid">
+      <div>
+        <label for="measure">運動紀錄項目</label>
+        <select id="measure" disabled><option>讀取 diff.csv 中…</option></select>
+        <div class="hint" id="codeHint"></div>
+      </div>
+      <div>
+        <label for="value">量測數值</label>
+        <div class="unitrow">
+          <input id="value" type="number" step="any" placeholder="請輸入量測數值">
+          <span class="unit" id="unit">—</span>
+        </div>
+        <div class="hint">請輸入數值；單位依所選 diff.csv 項目帶入。</div>
+      </div>
+      <div>
+        <label for="measureTime">量測日期時間</label>
+        <input id="measureTime" type="datetime-local">
+      </div>
+      <div>
+        <label for="patientId">Patient ID</label>
+        <input id="patientId" value="893255" required>
+        <div class="hint">預設使用指定的 Patient/893255。</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="secondary" id="previewBtn" type="button">產生 / 更新 FHIR JSON</button>
+      <button class="primary" id="uploadBtn" type="button" disabled>上傳至 FHIR Server</button>
+    </div>
+    <div id="status" role="status"></div>
+  </section>
+
+  <section class="panel">
+    <h2 style="font-size:1.12rem;margin:0 0 10px">FHIR Observation JSON 預覽</h2>
+    <pre id="jsonPreview">讀取規格後，按「產生 / 更新 FHIR JSON」。</pre>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const SERVER = "https://hapi.fhir.org/baseR4";
+  const TEMPLATE_URL = "https://raw.githubusercontent.com/mos2718/pam/main/template.json";
+  const DIFF_URL = "https://raw.githubusercontent.com/mos2718/pam/main/runningDiff.csv";
+
+  const $ = id => document.getElementById(id);
+  let template = null, diffRows = [], currentResource = null;
+
+  $("serverText").textContent = SERVER + "/";
+  $("patientText").textContent = "893255";
+
+  function showStatus(message, type) {
+    const el = $("status");
+    el.className = type;
+    el.textContent = message;
+  }
+
+  function parseCSV(text) {
+    // Supports quoted CSV cells, escaped quotes and commas inside quoted values.
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else cell += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(cell.trim()); cell = ""; }
+      else if (ch === '\n') { row.push(cell.trim()); if (row.some(v => v !== "")) rows.push(row); row = []; cell = ""; }
+      else if (ch !== '\r') cell += ch;
+    }
+    row.push(cell.trim());
+    if (row.some(v => v !== "")) rows.push(row);
+    if (!rows.length) return [];
+    const headers = rows.shift().map(h => h.replace(/^\uFEFF/, ""));
+    return rows.map(values => Object.fromEntries(headers.map((h, i) => [h, values[i] ?? ""])))
+      .filter(r => r.code && r.code_display && r.value_unit && r.value_code);
+  }
+
+  function selectedDiff() {
+    return diffRows.find(r => r.code === $("measure").value);
+  }
+
+  function setLocalDateTimeNow() {
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    $("measureTime").value = d.toISOString().slice(0, 16);
+  }
+
+  function refreshUnit() {
+    const item = selectedDiff();
+    $("unit").textContent = item ? item.value_unit : "—";
+    $("codeHint").textContent = item ? "Code: " + item.code : "";
+    currentResource = null;
+    $("uploadBtn").disabled = true;
+  }
+
+  function makeObservation() {
+    const item = selectedDiff();
+    const patientId = $("patientId").value.trim();
+    const rawValue = $("value").value.trim();
+    const measureTime = $("measureTime").value;
+
+    if (!item) throw new Error("請先選擇運動紀錄項目。");
+    if (!patientId) throw new Error("Patient ID 不可空白。");
+    if (!rawValue || !Number.isFinite(Number(rawValue))) throw new Error("請輸入有效的數值。");
+    if (!measureTime) throw new Error("請輸入量測日期時間。");
+
+    // Use the Micro-IG template as the structural source, then resolve its placeholders.
+    const resource = structuredClone(template);
+    resource.code.coding[0].code = item.code;
+    resource.code.coding[0].display = item.code_display;
+    resource.subject.reference = "Patient/" + patientId;
+    resource.effectiveDateTime = new Date(measureTime).toISOString();
+    resource.valueQuantity.value = Number(rawValue);
+    resource.valueQuantity.unit = item.value_unit;
+    resource.valueQuantity.system = "http://unitsofmeasure.org";
+    resource.valueQuantity.code = item.value_code;
+
+    // The supplied template defines this coding system for its PAM measurement codes.
+    return resource;
+  }
+
+  async function loadSpecs() {
+    try {
+      const [tRes, dRes] = await Promise.all([
+        fetch(TEMPLATE_URL, {cache:"no-store"}),
+        fetch(DIFF_URL, {cache:"no-store"})
+      ]);
+      if (!tRes.ok) throw new Error("無法讀取 template.json：" + tRes.status);
+      if (!dRes.ok) throw new Error("無法讀取 runningDiff.csv：" + dRes.status);
+      template = await tRes.json();
+      diffRows = parseCSV(await dRes.text());
+      if (!diffRows.length) throw new Error("runningDiff.csv 沒有可用的量測項目。");
+
+      const select = $("measure");
+      select.innerHTML = "";
+      diffRows.forEach(item => {
+        const opt = document.createElement("option");
+        opt.value = item.code;
+        opt.textContent = item.code_display;
+        select.appendChild(opt);
+      });
+      select.disabled = false;
+      $("uploadBtn").disabled = false;
+      refreshUnit();
+      showStatus("規格載入完成，共 " + diffRows.length + " 個運動紀錄項目。", "ok");
+    } catch (err) {
+      showStatus(err.message + "\n請確認網路連線及 GitHub 原始檔網址。", "err");
+    }
+  }
+
+  $("measure").addEventListener("change", refreshUnit);
+  $("patientId").addEventListener("input", () => { currentResource = null; $("uploadBtn").disabled = true; });
+  $("value").addEventListener("input", () => { currentResource = null; $("uploadBtn").disabled = true; });
+  $("measureTime").addEventListener("input", () => { currentResource = null; $("uploadBtn").disabled = true; });
+
+  $("previewBtn").addEventListener("click", () => {
+    try {
+      currentResource = makeObservation();
+      $("jsonPreview").textContent = JSON.stringify(currentResource, null, 2);
+      $("uploadBtn").disabled = false;
+      showStatus("FHIR Observation 已產生，請確認 JSON 後再上傳。", "ok");
+    } catch (err) {
+      currentResource = null;
+      $("uploadBtn").disabled = true;
+      showStatus(err.message, "err");
+    }
+  });
+
+  $("uploadBtn").addEventListener("click", async () => {
+    if (!currentResource) {
+      showStatus("請先產生 FHIR JSON。", "err");
+      return;
+    }
+    const btn = $("uploadBtn");
+    btn.disabled = true;
+    btn.textContent = "上傳中…";
+    showStatus("正在上傳 Observation…", "info");
+    try {
+      const response = await fetch(SERVER + "/Observation", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/fhir+json",
+          "Accept": "application/fhir+json"
+        },
+        body: JSON.stringify(currentResource)
+      });
+      const bodyText = await response.text();
+      let body;
+      try { body = JSON.parse(bodyText); } catch { body = bodyText; }
+
+      if (!response.ok) {
+        throw new Error("FHIR Server 回應 HTTP " + response.status + "\n" +
+          (typeof body === "string" ? body : JSON.stringify(body, null, 2)));
+      }
+      const id = body && body.id ? body.id : "(回應未提供 id)";
+      showStatus("上傳成功！\nObservation ID: " + id +
+        "\nHTTP Status: " + response.status +
+        "\n可用 GET " + SERVER + "/Observation/" + id + " 查詢。", "ok");
+    } catch (err) {
+      showStatus("上傳失敗：" + err.message +
+        "\n若訊息包含 CORS 或 Failed to fetch，可能是瀏覽器跨來源限制或伺服器連線問題；請改由同源後端代理轉送。", "err");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "上傳至 FHIR Server";
+    }
+  });
+
+  setLocalDateTimeNow();
+  loadSpecs();
+})();
+</script>
+</body>
+</html>
